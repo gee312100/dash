@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>25// Terminal Gateway</title>
+  <style>
+    :root {
+      --bg: #020403;
+      --green: #39ff88;
+      --dim-green: #178a4a;
+      --hot: #7cffb0;
+      --danger: #ff315a;
+      --shadow: rgba(57, 255, 136, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--green);
+      font-family: "Courier New", Courier, monospace;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(57, 255, 136, 0.08), transparent 35%),
+        linear-gradient(rgba(57, 255, 136, 0.03) 50%, rgba(0, 0, 0, 0.18) 50%);
+      background-size: 100% 100%, 100% 4px;
+      z-index: 10;
+      mix-blend-mode: screen;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(57, 255, 136, 0.05), transparent);
+      animation: sweep 5s linear infinite;
+      z-index: 11;
+    }
+
+    @keyframes sweep {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .noise {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.06;
+      z-index: 9;
+      background-image:
+        repeating-radial-gradient(circle at 17% 32%, #ffffff 0, #ffffff 1px, transparent 1px, transparent 4px),
+        repeating-radial-gradient(circle at 82% 68%, #ffffff 0, #ffffff 1px, transparent 1px, transparent 5px);
+      animation: noiseShift 0.22s steps(2) infinite;
+    }
+
+    @keyframes noiseShift {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-2%, 1%); }
+      50% { transform: translate(1%, -2%); }
+      75% { transform: translate(2%, 2%); }
+      100% { transform: translate(0, 0); }
+    }
+
+    .wrap {
+      position: relative;
+      width: min(1100px, calc(100vw - 32px));
+      height: min(760px, calc(100vh - 32px));
+      margin: 16px auto;
+      padding: 22px;
+      border: 1px solid rgba(57, 255, 136, 0.35);
+      border-radius: 12px;
+      box-shadow:
+        0 0 20px rgba(57, 255, 136, 0.18),
+        inset 0 0 24px rgba(57, 255, 136, 0.08);
+      background: rgba(0, 12, 6, 0.82);
+      overflow: hidden;
+    }
+
+    .wrap.glitch {
+      animation: glitchBox 0.18s steps(2) infinite;
+    }
+
+    @keyframes glitchBox {
+      0% { transform: translate(0, 0) skew(0deg); filter: hue-rotate(0deg); }
+      25% { transform: translate(3px, -1px) skew(0.6deg); filter: hue-rotate(25deg); }
+      50% { transform: translate(-4px, 2px) skew(-0.8deg); filter: hue-rotate(-20deg); }
+      75% { transform: translate(2px, 1px) skew(0.3deg); filter: hue-rotate(12deg); }
+      100% { transform: translate(0, 0) skew(0deg); filter: hue-rotate(0deg); }
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid rgba(57, 255, 136, 0.25);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--hot);
+      text-shadow: 0 0 12px var(--shadow);
+      font-size: clamp(12px, 1.4vw, 16px);
+    }
+
+    .status {
+      color: var(--danger);
+      animation: blink 0.85s steps(2) infinite;
+    }
+
+    #terminal {
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.45;
+      font-size: clamp(14px, 1.65vw, 19px);
+      text-shadow: 0 0 10px var(--shadow);
+      height: calc(100% - 58px);
+      overflow-y: auto;
+      padding-right: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--dim-green) transparent;
+    }
+
+    .cursor {
+      display: inline-block;
+      width: 0.68em;
+      height: 1.08em;
+      margin-left: 2px;
+      vertical-align: -0.14em;
+      background: var(--green);
+      box-shadow: 0 0 12px var(--green);
+      animation: blink 0.75s steps(2) infinite;
+    }
+
+    @keyframes blink {
+      0%, 45% { opacity: 1; }
+      46%, 100% { opacity: 0; }
+    }
+
+    .prompt-line {
+      color: var(--hot);
+    }
+
+    .danger {
+      color: var(--danger);
+      text-shadow: 0 0 12px rgba(255, 49, 90, 0.55);
+    }
+
+    .hidden-input {
+      position: fixed;
+      left: -9999px;
+      top: -9999px;
+      opacity: 0;
+    }
+
+    .fadeout {
+      animation: fadeToBlack 1.15s ease-in forwards;
+    }
+
+    @keyframes fadeToBlack {
+      0% { opacity: 1; transform: scale(1); }
+      65% { opacity: 1; transform: scale(1.02); }
+      100% { opacity: 0; transform: scale(1.18); }
+    }
+
+    .flash {
+      position: fixed;
+      inset: 0;
+      background: rgba(57, 255, 136, 0.08);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 30;
+    }
+
+    .flash.active {
+      animation: flash 0.95s ease-out forwards;
+    }
+
+    @keyframes flash {
+      0% { opacity: 0; }
+      10% { opacity: 1; }
+      22% { opacity: 0.1; }
+      36% { opacity: 0.9; }
+      100% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="noise"></div>
+  <div class="flash" id="flash"></div>
+
+  <main class="wrap" id="screen">
+    <div class="header">
+      <span>25// BLACKBOX TERMINAL</span>
+      <span class="status">INTRUSION DETECTED</span>
+    </div>
+    <div id="terminal"><span class="cursor"></span></div>
+  </main>
+
+  <input class="hidden-input" id="commandInput" autocomplete="off" autofocus />
+
+  <script>
+    const terminal = document.getElementById("terminal");
+    const input = document.getElementById("commandInput");
+    const screen = document.getElementById("screen");
+    const flash = document.getElementById("flash");
+
+    const destinations = {
+      s: "https://stash.iconic25snaps.org",
+      j: "https://media.iconic25snaps.org",
+      m: "https://meatmarket.iconic25snaps.org",
+      c: "https://cloudypop.iconic25snaps.org",
+      b: "https://boyfriendtv.com"
+    };
+
+    const names = {
+      s: "STASH",
+      j: "JELLYFIN",
+      m: "MEATMARKET",
+      c: "CLOUDYPOP",
+      b: "BOYFRIEND TV"
+    };
+
+    let acceptingInput = false;
+    let commandBuffer = "";
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    function removeCursor() {
+      const cursor = terminal.querySelector(".cursor");
+      if (cursor) cursor.remove();
+    }
+
+    function addCursor() {
+      removeCursor();
+      const cursor = document.createElement("span");
+      cursor.className = "cursor";
+      terminal.appendChild(cursor);
+      terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    function print(text = "") {
+      removeCursor();
+      terminal.append(document.createTextNode(text));
+      addCursor();
+    }
+
+    function printLine(text = "") {
+      print(text + "\n");
+    }
+
+    async function typeText(text, speed = 28, jitter = 22) {
+      for (const char of text) {
+        print(char);
+        await sleep(speed + Math.random() * jitter);
+      }
+    }
+
+    async function typeLine(text = "", speed = 28, jitter = 22) {
+      await typeText(text, speed, jitter);
+      print("\n");
+      await sleep(120 + Math.random() * 120);
+    }
+
+    function randomHex(length) {
+      const chars = "0123456789ABCDEF";
+      let out = "";
+      for (let i = 0; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    async function bootSequence() {
+      input.focus();
+      addCursor();
+      await sleep(900);
+
+      await typeLine("hello.", 48, 36);
+      await sleep(300);
+      await typeLine("booting system.", 42, 30);
+      await sleep(280);
+
+      const lines = [
+        "[ OK ] kernel ghost loaded from /dev/shadow",
+        "[ OK ] scanning ports: 22 80 443 8096 9999",
+        "[WARN] unauthorized caffeine detected in operator bloodstream",
+        "[ OK ] decrypting terminal personality matrix",
+        "[ .... ] injecting neon bees into the mainframe",
+        "[ OK ] handshake accepted: iconic25snaps.org",
+        "[WARN] firewall is judging your life choices",
+        "[ OK ] locating media vaults",
+        "[ OK ] mounting secret snack partition",
+        "[FAIL] corporate seriousness module not found",
+        "[ OK ] rerouting signal through basement goblin proxy",
+        "[ OK ] loading menu options",
+        "[ OK ] terminal ready"
+      ];
+
+      const start = Date.now();
+      let index = 0;
+      while (Date.now() - start < 5000) {
+        const prefix = `${String(index + 1).padStart(2, "0")}:${randomHex(4)} > `;
+        await typeLine(prefix + lines[index % lines.length], 5, 12);
+        index++;
+      }
+
+      await sleep(250);
+      printLine("\n============================================================");
+      printLine("ACCESS MENU UNLOCKED");
+      printLine("============================================================\n");
+      printLine("what would you like to do today:\n");
+      printLine("  <S>tash");
+      printLine("  <J>ellyfin");
+      printLine("  <M>eatmarket");
+      printLine("  <C>loudypop");
+      printLine("  <B>oyfriend TV\n");
+      print("> ");
+      acceptingInput = true;
+      input.focus();
+    }
+
+    async function redirect(choice) {
+      acceptingInput = false;
+      const key = choice.toLowerCase();
+      const url = destinations[key];
+
+      if (!url) {
+        printLine("\n[ERROR] invalid command. Try S, J, M, C, or B.");
+        print("> ");
+        acceptingInput = true;
+        commandBuffer = "";
+        input.value = "";
+        return;
+      }
+
+      printLine(`\n[SELECTED] ${names[key]}`);
+      await sleep(250);
+      printLine("[TRACE] burning temporary logs...");
+      await sleep(250);
+      printLine("[TRACE] opening encrypted tunnel...");
+      await sleep(250);
+      printLine("[TRACE] launching exit sequence...");
+      await sleep(350);
+
+      screen.classList.add("glitch");
+      flash.classList.add("active");
+
+      const chaos = [
+        "01010111 414B45205550",
+        "ACCESS GRANTED // ACCESS GRANTED // ACCESS GRANTED",
+        "ROUTE_LOCK = TRUE",
+        "REALITY BUFFER OVERFLOW",
+        "FOLLOW THE GREEN LIGHT",
+        "REDIRECTING..."
+      ];
+
+      for (let i = 0; i < 16; i++) {
+        printLine(`${randomHex(8)} :: ${chaos[i % chaos.length]} :: ${randomHex(12)}`);
+        await sleep(45);
+      }
+
+      screen.classList.add("fadeout");
+      await sleep(900);
+      window.location.href = url;
+    }
+
+    input.addEventListener("keydown", (event) => {
+      if (!acceptingInput) return;
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const choice = commandBuffer.trim().charAt(0);
+        commandBuffer = "";
+        input.value = "";
+        redirect(choice);
+        return;
+      }
+
+      if (event.key === "Backspace") {
+        event.preventDefault();
+        if (commandBuffer.length > 0) {
+          commandBuffer = commandBuffer.slice(0, -1);
+          removeCursor();
+          terminal.textContent = terminal.textContent.slice(0, -1);
+          addCursor();
+        }
+        return;
+      }
+
+      if (event.key.length === 1) {
+        event.preventDefault();
+        commandBuffer += event.key;
+        print(event.key);
+      }
+    });
+
+    document.addEventListener("click", () => input.focus());
+    window.addEventListener("load", bootSequence);
+  </script>
+</body>
+</html>
